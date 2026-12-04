@@ -226,9 +226,11 @@ class Verifier:
         # NOTE: We only include this timestamp if it's accompanied by an inclusion
         # promise that cryptographically binds it. We verify the inclusion promise
         # itself later, as part of log entry verification.
+        integrated_time = bundle.log_entry._inner.integrated_time
         if (
-            timestamp := bundle.log_entry._inner.integrated_time
-        ) and bundle.log_entry._inner.inclusion_promise:
+            integrated_time is not None
+            and bundle.log_entry._inner.inclusion_promise is not None
+        ):
             kv = bundle.log_entry._inner.kind_version
             if not (kv.kind in ["dsse", "hashedrekord"] and kv.version == "0.0.1"):
                 raise VerificationError(
@@ -238,7 +240,7 @@ class Verifier:
             verified_timestamps.append(
                 TimestampVerificationResult(
                     source=TimestampSource.TRANSPARENCY_SERVICE,
-                    time=datetime.fromtimestamp(timestamp, tz=UTC),
+                    time=datetime.fromtimestamp(integrated_time, tz=UTC),
                 )
             )
         return verified_timestamps

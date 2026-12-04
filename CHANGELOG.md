@@ -8,6 +8,15 @@ All versions prior to 0.9.0 are untracked.
 
 ## [Unreleased]
 
+### Changed
+
+* Signature metadata is now validated for completeness: bundles whose
+  transparency log entries are missing required fields (such as the log
+  index, log ID, or canonicalized body), whose signing certificate is
+  missing or empty, or whose inclusion promise is not accompanied by an
+  integrated time are now explicitly rejected instead of being silently
+  skipped during verification.
+
 ### Removed
 
 * Removed Ed25519 signing certificate verification support and the weak

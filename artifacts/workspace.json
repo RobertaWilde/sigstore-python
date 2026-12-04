@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid66764",
+  "B": "/home/dev/feedback/uid66764",
+  "sha": "117cdda55ccb2496bd7bd60957312ee6a3916cbd",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "sigstore",
+    "repo": "sigstore-python",
+    "sha": "117cdda55ccb2496bd7bd60957312ee6a3916cbd"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "sigstore-python",
+    "cloneUrl": "https://github.com/RobertaWilde/sigstore-python.git"
+  },
+  "at": "2026-12-04T02:25:35.665Z"
+}

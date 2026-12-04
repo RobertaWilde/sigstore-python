@@ -180,6 +180,72 @@ class TestBundle:
             signing_bundle("bundle_v3_no_signed_time.txt")
 
 
+class TestBundleMetadataIntegrity:
+    """
+    Tests for the bundle's signature metadata integrity checks: required
+    fields and their relationships must be explicitly present, and missing
+    metadata must be rejected rather than silently defaulted or skipped.
+    """
+
+    @pytest.fixture
+    def bundle_dict(self, asset):
+        return json.loads(asset("bundle_v3.txt.sigstore").read_bytes())
+
+    def test_missing_verification_material(self, bundle_dict):
+        del bundle_dict["verificationMaterial"]
+
+        with pytest.raises(InvalidBundle):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_missing_certificate(self, bundle_dict):
+        del bundle_dict["verificationMaterial"]["certificate"]
+
+        with pytest.raises(InvalidBundle, match="certificate"):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_empty_certificate(self, bundle_dict):
+        bundle_dict["verificationMaterial"]["certificate"]["rawBytes"] = ""
+
+        with pytest.raises(InvalidBundle, match="expected certificate in bundle"):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_missing_log_index(self, bundle_dict):
+        del bundle_dict["verificationMaterial"]["tlogEntries"][0]["logIndex"]
+
+        with pytest.raises(InvalidBundle, match="log index|log_index"):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_missing_log_id(self, bundle_dict):
+        del bundle_dict["verificationMaterial"]["tlogEntries"][0]["logId"]
+
+        with pytest.raises(InvalidBundle, match="log ID|log_id"):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_missing_canonicalized_body(self, bundle_dict):
+        del bundle_dict["verificationMaterial"]["tlogEntries"][0]["canonicalizedBody"]
+
+        with pytest.raises(
+            InvalidBundle, match="canonicalized body|canonicalized_body"
+        ):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_missing_integrated_time_with_inclusion_promise(self, bundle_dict):
+        # The inclusion promise signs the integrated time, so one cannot
+        # be verified without the other.
+        (entry,) = bundle_dict["verificationMaterial"]["tlogEntries"]
+        assert "inclusionPromise" in entry
+        del entry["integratedTime"]
+
+        with pytest.raises(InvalidBundle, match="integrated time"):
+            Bundle.from_json(json.dumps(bundle_dict))
+
+    def test_complete_metadata_accepted(self, bundle_dict):
+        bundle = Bundle.from_json(json.dumps(bundle_dict))
+
+        assert bundle.signing_certificate is not None
+        assert bundle.log_entry is not None
+
+
 class TestKnownBundleTypes:
     def test_str(self):
         for type_ in Bundle.BundleType:

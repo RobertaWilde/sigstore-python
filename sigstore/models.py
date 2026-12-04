@@ -99,11 +99,36 @@ class TransparencyLogEntry:
         client invariants.
         """
 
+        # The entry must explicitly carry the metadata that verification
+        # depends on. The underlying protobuf-style models silently default
+        # missing fields (e.g. a missing log index becomes zero), so we
+        # reject entries that don't contain these fields rather than
+        # verifying against defaults.
+        if not self._inner.log_id.key_id:
+            raise InvalidBundle("entry must contain a log ID")
+
+        if "log_index" not in self._inner.model_fields_set:
+            raise InvalidBundle("entry must contain a log index")
+
+        if not self._inner.canonicalized_body:
+            raise InvalidBundle("entry must contain a canonicalized body")
+
         inclusion_proof: rekor_v1.InclusionProof | None = self._inner.inclusion_proof
         # This check is required by us as the client, not the
         # protobuf-specs themselves.
         if not inclusion_proof or not inclusion_proof.checkpoint:
             raise InvalidBundle("entry must contain inclusion proof, with checkpoint")
+
+        # The inclusion promise (SET) signs the entry's integrated time, so
+        # a promise without an integrated time cannot be verified. Reject
+        # this combination instead of silently skipping the promise.
+        if (
+            self._inner.inclusion_promise is not None
+            and self._inner.integrated_time is None
+        ):
+            raise InvalidBundle(
+                "entry must contain an integrated time with its inclusion promise"
+            )
 
     def __eq__(self, value: object) -> bool:
         """
@@ -236,7 +261,10 @@ class TransparencyLogEntry:
             f"successfully verified inclusion proof: index={self._inner.log_index}"
         )
 
-        if self._inner.inclusion_promise and self._inner.integrated_time:
+        # If an inclusion promise is present, it MUST be verified: `_validate`
+        # guarantees that a promise is always accompanied by an integrated
+        # time, so there is no valid reason to skip this.
+        if self._inner.inclusion_promise is not None:
             self._verify_set(keyring)
             _logger.debug(
                 f"successfully verified inclusion promise: index={self._inner.log_index}"
@@ -404,12 +432,11 @@ class Bundle:
             Bundle.BundleType.BUNDLE_0_3_ALT,
         ):
             # For "v3" bundles, the signing certificate is the only one present.
-            if not self._inner.verification_material.certificate:
+            certificate = self._inner.verification_material.certificate
+            if not certificate or not certificate.raw_bytes:
                 raise InvalidBundle("expected certificate in bundle")
 
-            leaf_cert = load_der_x509_certificate(
-                self._inner.verification_material.certificate.raw_bytes
-            )
+            leaf_cert = load_der_x509_certificate(certificate.raw_bytes)
         else:
             # In older bundles, there is an entire pool (misleadingly called
             # a chain) of certificates, the first of which is the signing

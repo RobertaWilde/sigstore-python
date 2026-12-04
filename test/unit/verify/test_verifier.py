@@ -36,7 +36,7 @@ from sigstore._internal.trust import CertificateAuthority
 from sigstore._utils import base64_encode_pem_cert, sha256_digest
 from sigstore.dsse import Envelope, StatementBuilder, Subject, _pae
 from sigstore.errors import CertValidationError, VerificationError
-from sigstore.models import Bundle, TrustedRoot
+from sigstore.models import Bundle, InvalidBundle, TrustedRoot
 from sigstore.verify import policy
 from sigstore.verify.verifier import Verifier
 
@@ -302,8 +302,6 @@ class TestVerifierWithTimestamp:
         (
             [],
             ["inclusionPromise"],
-            # integratedTime is required to verify the inclusionPromise.
-            pytest.param(["integratedTime"], marks=pytest.mark.xfail),
             ["inclusionPromise", "integratedTime"],
         ),
     )
@@ -313,8 +311,9 @@ class TestVerifierWithTimestamp:
         """
         Ensure that we can still verify a Bundle with an RFC 3161 timestamp if the SET isn't present.
 
-        There is one exception: When inclusionPromise is present, but integratedTime is not, then we expect a failure
-        because the integratedTime is required to verify the inclusionPromise.
+        Note that deleting only integratedTime (leaving inclusionPromise in place) is
+        rejected during bundle parsing; see
+        `test_verifier_missing_integrated_time_with_inclusion_promise`.
         """
         bundle_dict = json.loads(asset("tsa/bundle.txt.sigstore").read_bytes())
         (entry_dict,) = bundle_dict["verificationMaterial"]["tlogEntries"]
@@ -327,6 +326,22 @@ class TestVerifierWithTimestamp:
             bundle,
             null_policy,
         )
+
+    def test_verifier_missing_integrated_time_with_inclusion_promise(
+        self, verifier, asset, null_policy
+    ):
+        """
+        A bundle carrying an inclusion promise but no integrated time is
+        malformed: the promise signs the integrated time, so it cannot be
+        verified without it. This must be rejected explicitly rather than
+        silently skipping the inclusion promise.
+        """
+        bundle_dict = json.loads(asset("tsa/bundle.txt.sigstore").read_bytes())
+        (entry_dict,) = bundle_dict["verificationMaterial"]["tlogEntries"]
+        del entry_dict["integratedTime"]
+
+        with pytest.raises(InvalidBundle, match="integrated time"):
+            Bundle.from_json(json.dumps(bundle_dict))
 
     def test_verifier_without_timestamp(
         self, verifier, asset, null_policy, monkeypatch
